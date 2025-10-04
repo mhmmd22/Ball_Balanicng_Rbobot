@@ -1,0 +1,107 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdbool.h>
+#include <string.h>
+#include "Ball_balancing.h"
+#include "main.h"
+
+Axis_t ball_current_axis;
+Axis_t target_axis;
+char char_number[CHAR_BUFFER_SIZE];
+char temp[20];
+
+extern TIM_HandleTypeDef htim2; // defined in main.c
+
+float pid_control(float current_axis, float target_axis, float* last_error, float* integ)
+{
+	float error = target_axis - current_axis;
+	*integ += Ki * error * dt;
+	if (*integ > INTEG_MAX) *integ = INTEG_MAX;
+	if (*integ < INTEG_MIN) *integ = INTEG_MIN;
+	float deriv = Kd * (error - *last_error) / dt;
+	float out = Kp * error + *integ + deriv;
+	*last_error = error;
+
+	return out;
+}
+
+
+void servo_driver(float pid_value, int which_motor)
+{
+	if(which_motor == 1) // the axis of the first motor
+	{
+	if(pid_value > 1000) pid_value = 1000;
+	else if(pid_value < -1000) pid_value = -1000;
+	int servo_position = 1500 + pid_value;
+	__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, servo_position);
+	}
+
+	else if(which_motor == 2) // the axis of the second motor
+	{
+		if(pid_value > 900) pid_value = 900;
+		else if(pid_value < -1000) pid_value = -1000;
+		int servo_position = 1500 + pid_value;
+		__HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, servo_position);
+	}
+	else return;
+}
+
+
+void process_data(uint8_t* Buf, uint32_t Len)
+{
+	int j = 0;
+//	char temp[64];
+	for (int i = 0; i < Len; i++)
+	{
+		if(Buf[i] == ',')
+		{
+			ball_current_axis.x = atof(char_number);
+			memset(char_number, 0, CHAR_BUFFER_SIZE);
+			j = 0;
+		}
+		else if(Buf[i] == '\n')
+		{
+			ball_current_axis.y = atof(char_number);
+			memset(char_number, 0, CHAR_BUFFER_SIZE);
+			j = 0;
+			break;
+		}
+		else
+		{
+			char_number[j++] = Buf[i];
+			continue;
+		}
+	}
+//		sprintf(temp, "%d,%d\n", (int)ball_current_axis.x, (int)ball_current_axis.y);
+//		CDC_Transmit_FS(temp, strlen(temp));
+}
+
+void get_new_coordinates(uint8_t* Buf, uint32_t Len)
+{
+	int j = 0;
+//	char temp[64];
+	for (int i = 1; i < Len; i++)
+	{
+		if(Buf[i] == ',')
+		{
+			target_axis.x = atof(char_number);
+			memset(char_number, 0, CHAR_BUFFER_SIZE);
+			j = 0;
+		}
+		else if(Buf[i] == '\n')
+		{
+			target_axis.y = atof(char_number);
+			memset(char_number, 0, CHAR_BUFFER_SIZE);
+			j = 0;
+			break;
+		}
+		else
+		{
+			char_number[j++] = Buf[i];
+			continue;
+		}
+	}
+//	sprintf(temp, "%d,%d\n", (int)target_axis.x, (int)target_axis.y);
+//	CDC_Transmit_FS(temp, strlen(temp));
+}
+
